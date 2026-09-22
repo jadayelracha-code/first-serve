@@ -23,3 +23,8 @@ export function waLink(message: string = WHATSAPP_MESSAGE): string {
 export const FACEBOOK_URL = '';  // 👉 your Facebook page URL, e.g. facebook.com/YourPage
 export const INSTAGRAM_URL = ''; // 👉 add your Instagram handle URL when ready
 export const TIKTOK_URL = '';    // 👉 spare slot for the future
+
+// Google Search Console verification token: the `content="..."` value Google
+// gives you in the "HTML tag" method. Paste just the token here. When empty,
+// no tag is rendered.
+export const GOOGLE_SITE_VERIFICATION = '';

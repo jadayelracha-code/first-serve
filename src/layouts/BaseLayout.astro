@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { GOOGLE_SITE_VERIFICATION } from '../config';
 
 interface Props {
   title?: string;
@@ -57,6 +58,9 @@ const jsonLd = {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    {GOOGLE_SITE_VERIFICATION && (
+      <meta name="google-site-verification" content={GOOGLE_SITE_VERIFICATION} />
+    )}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="generator" content={Astro.generator} />
@@ -107,6 +111,16 @@ const jsonLd = {
     -->
   </head>
   <body>
+    <!-- No-JS fallback: if scripting is unavailable, the scroll-journey
+         script below never runs, so force every .reveal section visible
+         instead of leaving it stuck at opacity:0 forever. -->
+    <noscript>
+      <style>
+        .reveal { opacity: 1 !important; transform: none !important; }
+        .scroll-rail, .scroll-topbar { display: none !important; }
+      </style>
+    </noscript>
+
     <!-- Scroll-journey indicators (driven by /src JS below) -->
     <div class="scroll-topbar" aria-hidden="true"></div>
     <div class="scroll-rail" aria-hidden="true">
@@ -118,77 +132,115 @@ const jsonLd = {
     <!-- =========================================================
          THE BOUNCING BALL JOURNEY — scroll engine (light, ~2KB)
          transform/opacity only • respects prefers-reduced-motion
+
+         Robustness: everything below runs inside try/catch blocks.
+         If anything throws (IntersectionObserver unsupported, an
+         unexpected DOM shape, etc.) we fall back to forceRevealAll()
+         so sections never get stuck invisible — see CLAUDE.md §9,
+         "your normal tools lie here" applies to script failures too.
          ========================================================= -->
     <script>
-      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const root = document.documentElement;
-
-      // --- Scroll progress → CSS var (drives rail-ball + top bar) ---
-      let ticking = false;
-      function updateProgress() {
-        const max = document.documentElement.scrollHeight - window.innerHeight;
-        const p = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
-        root.style.setProperty('--scroll-progress', String(p));
-        ticking = false;
+      // Always-available fallback: make every section visible immediately,
+      // no animation. Used when JS partially fails after starting.
+      function forceRevealAll() {
+        document.querySelectorAll<HTMLElement>('.reveal').forEach((el) => {
+          el.classList.add('is-in');
+        });
       }
-      function onScroll() {
-        if (!ticking) {
-          window.requestAnimationFrame(updateProgress);
-          ticking = true;
+
+      try {
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const root = document.documentElement;
+
+        // --- Scroll progress → CSS var (drives rail-ball + top bar) ---
+        let ticking = false;
+        function updateProgress() {
+          try {
+            const max = document.documentElement.scrollHeight - window.innerHeight;
+            const p = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+            root.style.setProperty('--scroll-progress', String(p));
+          } catch (e) {
+            // non-fatal: progress rail/bar just won't move
+          }
+          ticking = false;
         }
-      }
-      window.addEventListener('scroll', onScroll, { passive: true });
-      window.addEventListener('resize', updateProgress, { passive: true });
-      updateProgress();
+        function onScroll() {
+          if (!ticking) {
+            window.requestAnimationFrame(updateProgress);
+            ticking = true;
+          }
+        }
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', updateProgress, { passive: true });
+        updateProgress();
 
-      // --- Section landings: reveal on enter (skip entirely if reduced) ---
-      const revealEls = document.querySelectorAll<HTMLElement>('.reveal');
-      if (reduceMotion) {
-        revealEls.forEach((el) => el.classList.add('is-in'));
-      } else {
-        const io = new IntersectionObserver(
-          (entries) => {
-            entries.forEach((entry) => {
-              if (entry.isIntersecting) {
-                const el = entry.target as HTMLElement;
-                el.classList.add('is-in');
-                // tiny dust-puff at the section's top-left landing point
-                spawnDust(el);
-                io.unobserve(el);
+        function spawnDust(el: HTMLElement) {
+          if (!el.dataset.dust) return; // only sections that opt in
+          const puff = document.createElement('span');
+          puff.className = 'dust-pulse';
+          puff.style.left = '32px';
+          puff.style.top = '24px';
+          el.style.position ||= 'relative';
+          el.appendChild(puff);
+          window.setTimeout(() => puff.remove(), 650);
+        }
+
+        // --- Section landings: reveal on enter (skip entirely if reduced) ---
+        const revealEls = document.querySelectorAll<HTMLElement>('.reveal');
+        if (reduceMotion) {
+          revealEls.forEach((el) => el.classList.add('is-in'));
+        } else if (!('IntersectionObserver' in window)) {
+          // Old/unusual browser with no IO support: don't leave sections hidden.
+          forceRevealAll();
+        } else {
+          const io = new IntersectionObserver(
+            (entries) => {
+              try {
+                entries.forEach((entry) => {
+                  if (entry.isIntersecting) {
+                    const el = entry.target as HTMLElement;
+                    el.classList.add('is-in');
+                    // tiny dust-puff at the section's top-left landing point
+                    spawnDust(el);
+                    io.unobserve(el);
+                  }
+                });
+              } catch (e) {
+                // Something went wrong mid-reveal — don't leave the rest
+                // of the page invisible, just show everything and stop.
+                io.disconnect();
+                forceRevealAll();
               }
-            });
-          },
-          { threshold: 0.18, rootMargin: '0px 0px -8% 0px' }
-        );
-        revealEls.forEach((el) => io.observe(el));
-      }
+            },
+            { threshold: 0.18, rootMargin: '0px 0px -8% 0px' }
+          );
+          revealEls.forEach((el) => io.observe(el));
+        }
 
-      function spawnDust(el: HTMLElement) {
-        if (!el.dataset.dust) return; // only sections that opt in
-        const puff = document.createElement('span');
-        puff.className = 'dust-pulse';
-        puff.style.left = '32px';
-        puff.style.top = '24px';
-        el.style.position ||= 'relative';
-        el.appendChild(puff);
-        window.setTimeout(() => puff.remove(), 650);
-      }
-
-      // --- Final CTA payoff: pulse the WhatsApp button when it arrives ---
-      const finalBtn = document.querySelector<HTMLElement>('[data-final-cta]');
-      if (finalBtn && !reduceMotion) {
-        const io2 = new IntersectionObserver(
-          (entries) => {
-            entries.forEach((entry) => {
-              if (entry.isIntersecting) {
-                finalBtn.classList.add('cta-arrived');
-                io2.unobserve(finalBtn);
-              }
-            });
-          },
-          { threshold: 0.6 }
-        );
-        io2.observe(finalBtn);
+        // --- Final CTA payoff: pulse the WhatsApp button when it arrives ---
+        const finalBtn = document.querySelector<HTMLElement>('[data-final-cta]');
+        if (finalBtn && !reduceMotion && 'IntersectionObserver' in window) {
+          try {
+            const io2 = new IntersectionObserver(
+              (entries) => {
+                entries.forEach((entry) => {
+                  if (entry.isIntersecting) {
+                    finalBtn.classList.add('cta-arrived');
+                    io2.unobserve(finalBtn);
+                  }
+                });
+              },
+              { threshold: 0.6 }
+            );
+            io2.observe(finalBtn);
+          } catch (e) {
+            // purely decorative — safe to skip silently
+          }
+        }
+      } catch (err) {
+        // Top-level failure before any reveal logic ran: don't let a
+        // thrown error leave the whole page below the hero invisible.
+        forceRevealAll();
       }
     </script>
   </body>
