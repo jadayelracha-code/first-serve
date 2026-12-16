@@ -120,18 +120,21 @@
    THE BOUNCING BALL JOURNEY
    ============================================================ */
 
-/* --- 1. HERO LOAD: drop + double bounce, then idle breathing --- */
+/* --- 1. HERO LOAD: drop + double bounce, then idle breathing ---
+   Drop distance is capped to what fits inside the hero's
+   overflow:hidden box (ball rests ~64px from the top of the
+   viewport) — a bigger drop just gets clipped and never shows. */
 @keyframes hero-ball-drop {
-  0%   { transform: translateY(-340px) scale(1, 1);     opacity: 0; }
+  0%   { transform: translateY(-110px) scale(1, 1);     opacity: 0; }
   8%   { opacity: 1; }
   /* first impact (squash) */
   30%  { transform: translateY(0) scale(1.18, 0.82); }
   /* first rebound */
-  48%  { transform: translateY(-92px) scale(0.94, 1.06); }
+  48%  { transform: translateY(-30px) scale(0.94, 1.06); }
   /* second impact */
   66%  { transform: translateY(0) scale(1.12, 0.88); }
   /* second, smaller rebound */
-  80%  { transform: translateY(-34px) scale(0.97, 1.03); }
+  80%  { transform: translateY(-11px) scale(0.97, 1.03); }
   /* settle */
   92%  { transform: translateY(0) scale(1.04, 0.96); }
   100% { transform: translateY(0) scale(1, 1); }
